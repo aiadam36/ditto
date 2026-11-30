@@ -3442,6 +3442,8 @@
   "noteCard.reply": "Antworten",
   "noteCard.repost": "Reposten",
   "noteCard.showLess": "Weniger anzeigen",
+  "noteCard.standaloneZap.sentence": "{sender} hat {recipient} gezappt",
+  "noteCard.standaloneZap.sentenceNoRecipient": "{sender} hat gezappt",
   "noteCard.undoRepost": "Repost rückgängig machen",
   "noteCard.unmute": "Ton an",
   "noteCard.untitledStream": "Stream ohne Titel",

@@ -3442,6 +3442,8 @@
   "noteCard.reply": "返信",
   "noteCard.repost": "リポスト",
   "noteCard.showLess": "閉じる",
+  "noteCard.standaloneZap.sentence": "{sender} が {recipient} にザップ",
+  "noteCard.standaloneZap.sentenceNoRecipient": "{sender} がザップ",
   "noteCard.undoRepost": "リポストを取り消す",
   "noteCard.unmute": "ミュート解除",
   "noteCard.untitledStream": "無題の配信",

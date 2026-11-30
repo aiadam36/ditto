@@ -154,6 +154,7 @@ import { parseFirstImeta } from '@/lib/imeta';
 import { companionEncryption, type FileEncryption } from '@/lib/encryptedFile';
 import { useDecryptedFile } from '@/hooks/useDecryptedFile';
 import { ReplyContext } from "@/components/ReplyContext";
+import { StandaloneZapBody } from "@/components/StandaloneZapBody";
 import { RepostMenu } from "@/components/RepostMenu";
 import { ThemeContent } from "@/components/ThemeContent";
 import { UnknownKindContent } from "@/components/UnknownKindContent";
@@ -1257,6 +1258,43 @@ const NoteCardImpl = memo(function NoteCardImpl({
   // In a reply thread, a zap that carries a comment reads better as a normal
   // reply: the sender's avatar and name head the card, the comment is the
   // body, and a small amber badge marks it (and shows the amount) as a zap.
+  // ── Standalone zap layout (kind 9735 / 8333) ──
+  // A zap surfaced on its own in a feed because someone reacted to,
+  // reposted, or zapped it. The zap is the post being acted on, so it renders
+  // as one card — "sender zapped recipient", amount, comment, and the zapped
+  // note inside — instead of the one-line activity row, which only makes
+  // sense as a footnote to the zapped post.
+  if (isZap && !zapAsReply && !threaded && !threadedLast && (reactedBy || repostedBy || zappedBy)) {
+    const recipient = [
+      ...new Set(event.tags.filter(([n]) => n === "p").map(([, v]) => v).filter(isNostrId)),
+    ].find((pk) => pk !== zapSenderPubkey);
+    const zappedEventId = event.tags.find(([n]) => n === "e")?.[1];
+    return (
+      <article
+        className={cn(
+          "relative px-4 py-3 border-b border-border-subtle can-hover:bg-secondary/30 transition-colors cursor-pointer overflow-hidden",
+          highlight && "motion-safe:animate-highlight-fade",
+          className,
+        )}
+        onClick={handleCardClick}
+        onAuxClick={handleAuxClick}
+      >
+        {wrapperHeader}
+        <StandaloneZapBody
+          event={event}
+          sender={zapSenderPubkey || undefined}
+          amountSats={getZapAmountSats(event)}
+          message={extractZapMessage(event) || (event.kind === 8333 ? event.content : "")}
+          recipient={recipient}
+          zappedEventId={isNostrId(zappedEventId) ? zappedEventId : undefined}
+        />
+        {actionButtons}
+        <NoteMoreMenu event={event} open={moreMenuOpen} onOpenChange={setMoreMenuOpen} />
+        <ReplyComposeModal event={event} open={replyOpen} onOpenChange={setReplyOpen} />
+      </article>
+    );
+  }
+
   if (isZap && zapAsReply) {
     const zapAmountSats = getZapAmountSats(event);
     const zapMessage = extractZapMessage(event) || (event.kind === 8333 ? event.content : "");
