@@ -98,14 +98,20 @@ function OcarinaScene({ event, onShared, onCompose, onClose }: OcarinaSceneProps
   const ownerName = getDisplayName(owner.data?.metadata);
   const { mutate: publish } = useNostrPublish();
   // The tune doesn't hang on anyone's name, so it starts at once and doesn't
-  // start over when a profile loads; the name it goes by can come later.
-  const tune = useMemo(() => eventSong(event), [event]);
+  // start over when a profile loads; the name it goes by can come later. It
+  // is played from the post as the dialog opened on it: a feed refetch (as
+  // sharing the song sets off) hands down a new copy of the same post, and
+  // that mustn't start the song over.
+  const [opened] = useState(event);
+  const tune = useMemo(() => eventSong(opened), [opened]);
   const song = useMemo(() => eventSong(event, undefined, ownerName), [event, ownerName]);
   const { play, playing, heard } = useOcarinaPlayback();
   const [phase, setPhase] = useState<Phase>('playing');
 
+  // A song ending only moves the talk on from where it left it, so it can
+  // never cut in over a later line (the share prompt, say).
   useEffect(() => {
-    play(tune, () => setPhase('played'));
+    play(tune, () => setPhase((p) => (p === 'playing' ? 'played' : p)));
   }, [play, tune]);
 
   // Both go between the private-use marks `toParts` reads red stretches by,
@@ -116,7 +122,7 @@ function OcarinaScene({ event, onShared, onCompose, onClose }: OcarinaSceneProps
 
   const again = () => {
     setPhase('playing');
-    play(song, () => setPhase('ask'));
+    play(song, () => setPhase((p) => (p === 'playing' ? 'ask' : p)));
   };
 
   const share = () => {
