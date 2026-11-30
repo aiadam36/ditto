@@ -9,6 +9,7 @@ import { DITTO_RELAY, NGIT_RELAY } from '@/lib/appRelays';
 import { parseImetaEntries, type ImetaEntry } from '@/lib/imeta';
 import { parseMusicTrack, type ParsedMusicTrack } from '@/lib/musicHelpers';
 import { isNostrId } from '@/lib/nostrId';
+import { OCARINA_SONG_KIND, parseSong } from '@/lib/ocarinaSong';
 import { isHashtagStuffed, isOffTopicEvent, isSparseCollection, OFF_TOPIC, OFF_TOPIC_BUILD, SAFE_SEARCH } from '@/lib/newcomerFilter';
 import { sanitizeUrl } from '@/lib/sanitizeUrl';
 import { parseThemeDefinition, THEME_DEFINITION_KIND, type ThemeDefinition } from '@/lib/themeEvent';
@@ -62,6 +63,12 @@ const PHOTOS = 3;
 export const PEOPLE = 10;
 /** People gathered per section before profiles are screened. */
 const GATHER = 16;
+/**
+ * Candidates kept per section from relay-wide discovery. Most are dropped for
+ * being outside the Discover network, so the pool is deep enough that a section
+ * can still reach {@link MIN_PEOPLE} once it's intersected.
+ */
+const CANDIDATES = PEOPLE * 12;
 /** Fewest people a section needs to be shown at all. */
 export const MIN_PEOPLE = 4;
 /** Most pack members looked up. */
@@ -119,7 +126,7 @@ export interface WelcomeSection {
 
 const REGULARS_LABEL = defineMessage({ id: 'onboarding.people.regulars', defaultMessage: 'Ditto regulars' });
 
-interface Archetype {
+export interface Archetype {
   id: string;
   label: MessageDescriptor;
   preview: PreviewType;
@@ -137,11 +144,16 @@ interface Archetype {
    * than hot discovery: people who build rarely hashtag it.
    */
   fromGit?: boolean;
-  /** Only people in the Discover network, as with Ditto regulars. */
+  /**
+   * Found by asking about the Discover network's authors directly, rather than
+   * intersecting relay-wide discovery with the network, so bios aren't screened.
+   * (Every section is network-only either way.)
+   */
   vetted?: boolean;
 }
 
-const ARCHETYPES: Archetype[] = [
+/** Exported for tests. */
+export const ARCHETYPES: Archetype[] = [
   {
     id: 'themes', preview: 'themes', kinds: [THEME_DEFINITION_KIND], days: 365, recentDays: 60,
     label: defineMessage({ id: 'onboarding.people.themes', defaultMessage: 'Theme makers' }),
@@ -304,6 +316,9 @@ export function isWelcomeWork(event: NostrEvent): boolean {
       return !!themeOf(event);
     case TRACK_KIND:
       return !!trackOf(event);
+    case OCARINA_SONG_KIND:
+      // The staff is the card, so a song whose notes don't parse has nothing to show.
+      return !!parseSong(event);
   }
   if (DITTO_KINDS.includes(event.kind)) {
     const thing = dittoThingOf(event);
@@ -388,7 +403,7 @@ async function discover(nostr: Nostr, signal: AbortSignal): Promise<Discovery> {
     const found = events.filter((e) => matches(e, a) && PARSERS[a.preview](e)).map((e) => e.pubkey);
     // Discovered artists already have work to show; pack members join once their work is fetched.
     const pool = a.id === 'artists' ? [...found, ...packArtists] : found;
-    candidates[a.id] = [...new Set(pool)].slice(0, a.id === 'artists' ? MEMBERS : PEOPLE * 3);
+    candidates[a.id] = [...new Set(pool)].slice(0, a.id === 'artists' ? CANDIDATES + MEMBERS : CANDIDATES);
   }
   return { events, candidates };
 }
@@ -485,7 +500,8 @@ async function enrich({ candidates }: Discovery, nostr: Nostr, signal: AbortSign
 }
 
 /** Place people into sections. Pure, so it runs on discovery alone and again once enriched. */
-function buildSections(events: NostrEvent[], candidates: Record<string, string[]>, network: Set<string>): WelcomeSection[] {
+/** Exported for tests. */
+export function buildSections(events: NostrEvent[], candidates: Record<string, string[]>, network: Set<string>): WelcomeSection[] {
   // Each person lands in the first section that can preview them.
   const placed = new Set<string>();
   // Themes get copied and republished under new titles; show each background once.
@@ -537,7 +553,11 @@ function buildSections(events: NostrEvent[], candidates: Record<string, string[]
     const people: WelcomePerson[] = [];
     for (const pubkey of candidates[a.id] ?? []) {
       if (people.length >= GATHER || placed.has(pubkey)) continue;
-      if (a.vetted && !network.has(pubkey)) continue;
+      // Every section is network-only, like regulars above: hot discovery runs
+      // relay-wide, so without this anyone who ever published one of a
+      // section's kinds is a candidate — nobody vouches for them, and nothing
+      // screens the pictures they'd be showcased by.
+      if (!network.has(pubkey)) continue;
       const found = previewFor(work.get(pubkey) ?? [], a.preview);
       const preview = found && uniqueThemes(found);
       if (!preview) continue;

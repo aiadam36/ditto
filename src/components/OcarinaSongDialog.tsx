@@ -17,13 +17,15 @@ import { useNostrPublish } from '@/hooks/useNostrPublish';
 import { useOcarinaPlayback } from '@/hooks/useOcarinaPlayback';
 import { getDisplayName } from '@/lib/getDisplayName';
 import { playFanfare } from '@/lib/ocarinaAudio';
-import { eventSong, songToEvent } from '@/lib/ocarinaSong';
+import { cleanText, eventSong, songOwner, songToEvent } from '@/lib/ocarinaSong';
 import { tryNeventEncode } from '@/lib/safeNip19';
 
 interface OcarinaSongDialogProps {
   event: NostrEvent;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Called when the dialog closes to hand off to the quote composer, not because it was dismissed. */
+  onDone?: () => void;
 }
 
 /**
@@ -32,7 +34,7 @@ interface OcarinaSongDialogProps {
  * 1853, crediting the post's author) and opens a quote of the post with the
  * song in it.
  */
-export function OcarinaSongDialog({ event, open, onOpenChange }: OcarinaSongDialogProps) {
+export function OcarinaSongDialog({ event, open, onOpenChange, onDone }: OcarinaSongDialogProps) {
   const intl = useIntl();
   const [shared, setShared] = useState<NostrEvent | null>(null);
   const [composeOpen, setComposeOpen] = useState(false);
@@ -56,6 +58,7 @@ export function OcarinaSongDialog({ event, open, onOpenChange }: OcarinaSongDial
             event={event}
             onShared={setShared}
             onCompose={() => {
+              onDone?.();
               onOpenChange(false);
               setTimeout(() => setComposeOpen(true), 150);
             }}
@@ -90,17 +93,26 @@ function OcarinaScene({ event, onShared, onCompose, onClose }: OcarinaSceneProps
   const intl = useIntl();
   const { user } = useCurrentUser();
   const author = useAuthor(event.pubkey);
+  const ownerPubkey = songOwner(event);
+  const owner = useAuthor(ownerPubkey);
+  const ownerName = getDisplayName(owner.data?.metadata);
   const { mutate: publish } = useNostrPublish();
-  const song = useMemo(() => eventSong(event), [event]);
+  // The tune doesn't hang on anyone's name, so it starts at once and doesn't
+  // start over when a profile loads; the name it goes by can come later.
+  const tune = useMemo(() => eventSong(event), [event]);
+  const song = useMemo(() => eventSong(event, undefined, ownerName), [event, ownerName]);
   const { play, playing, heard } = useOcarinaPlayback();
   const [phase, setPhase] = useState<Phase>('playing');
 
   useEffect(() => {
-    play(song, () => setPhase('played'));
-  }, [play, song]);
+    play(tune, () => setPhase('played'));
+  }, [play, tune]);
 
-  const title = song.title ?? '';
-  const name = getDisplayName(author.data?.metadata);
+  // Both go between the private-use marks `toParts` reads red stretches by,
+  // so neither may carry one; `cleanText` takes those out, with controls and
+  // direction-flipping marks that could make a line read as something else.
+  const title = cleanText(song.title);
+  const name = cleanText(getDisplayName(author.data?.metadata)) || getDisplayName(undefined);
 
   const again = () => {
     setPhase('playing');
@@ -173,8 +185,14 @@ function OcarinaScene({ event, onShared, onCompose, onClose }: OcarinaSceneProps
     }
   })();
 
+  // The stage keeps a compositing layer of its own (`will-change-transform`)
+  // for as long as it's up. The notes animate for the length of a song, and
+  // sharing a layer with the page meant every frame of that re-rastered the
+  // dialog's blurred backdrop: the hairline between the feed column and the
+  // sidebar behind resampled onto different device pixels each time, and
+  // flickered as a soft dark line two thirds of the way across the window.
   return (
-    <div className="relative flex min-h-[28rem] flex-col justify-between gap-8 overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_top,#1f4a3a,#0b1a22_70%)] p-6 sm:p-8">
+    <div className="relative flex min-h-[28rem] flex-col justify-between gap-8 overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_top,#1f4a3a,#0b1a22_70%)] p-6 will-change-transform sm:p-8">
       <OcarinaStaff
         notes={song.notes}
         shown={phase === 'playing' ? heard : song.notes.length}

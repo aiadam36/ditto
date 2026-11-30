@@ -1,8 +1,9 @@
 import React from 'react';
 
 /**
- * A sweet-potato ocarina, mouthpiece to the left, in the stroke style of
- * lucide's icons. Used for ocarina songs (kind 1853).
+ * A sweet-potato ocarina in one outline, mouthpiece flowing out of the
+ * round end on the left, in the stroke style of lucide's icons. Used for
+ * ocarina songs (kind 1853).
  */
 export const OcarinaIcon = React.forwardRef<SVGSVGElement, React.SVGProps<SVGSVGElement>>(
   ({ className, ...props }, ref) => (
@@ -20,12 +21,13 @@ export const OcarinaIcon = React.forwardRef<SVGSVGElement, React.SVGProps<SVGSVG
       className={className}
       {...props}
     >
-      <path d="M7.5 9.2C9.4 6.6 13 5.6 16.4 6.4c3.6.9 5.6 3.9 4.9 6.9-.7 3.1-4.2 5-8.1 4.6C9.4 17.5 6.6 15 6.3 12.6" />
-      <path d="M7.5 9.2 3.6 8.1a1 1 0 0 0-1.2 1.2l.6 2.2a1 1 0 0 0 1.1.7l2.2-.6" />
-      <circle cx="11.5" cy="10.5" r=".6" fill="currentColor" />
-      <circle cx="14.5" cy="9.5" r=".6" fill="currentColor" />
-      <circle cx="17.5" cy="10.5" r=".6" fill="currentColor" />
-      <circle cx="13" cy="14" r=".6" fill="currentColor" />
+      {/* Tipped up at the far end, as it sits when played, and filling the
+          same 2–22 live area as lucide's icons. */}
+      <path d="M2.18 16.68L5.92 13.38C5.56 9.33 7.78 6.04 11.81 4.71C15.84 3.38 19.96 3.52 21.44 5.31C22.98 7.23 21.22 12.29 17.69 16.11C14.49 19.5 10.67 20.74 8.27 18.57L4.35 20.15C3.15 20.34 2.3 19.48 2.1 18.36C1.95 17.68 1.96 17.07 2.18 16.68Z" />
+      <path d="M9.32 11.11h.01" />
+      <path d="M12.23 8.88h.01" />
+      <path d="M15.6 7.82h.01" />
+      <path d="M18.86 7.7h.01" />
     </svg>
   ),
 );

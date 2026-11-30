@@ -1,9 +1,10 @@
 import '@fontsource/overlock/700.css';
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useIntl } from 'react-intl';
 
 import { playProceed } from '@/lib/ocarinaAudio';
+import { graphemes } from '@/lib/ocarinaSong';
 import { cn } from '@/lib/utils';
 
 /** A stretch of what's said, in the games' white, or red for a name worth remembering. */
@@ -167,13 +168,19 @@ function useTyped(text: string) {
   const [typed, setTyped] = useState({ text, n: still ? text.length : 0 });
   if (typed.text !== text) setTyped({ text, n: still ? text.length : 0 });
   const n = typed.text === text ? typed.n : 0;
+  // Where each character ends, so a letter at a time never splits an emoji.
+  const stops = useMemo(() => {
+    let end = 0;
+    return graphemes(text).map((character) => (end += character.length));
+  }, [text]);
   useEffect(() => {
     if (n >= text.length) return;
     const last = text[n - 1] ?? '';
     const pause = /[.?!…。？！]/.test(last) ? 320 : /[,;:—、]/.test(last) ? 140 : 34;
-    const timer = setTimeout(() => setTyped({ text, n: n + 1 }), pause);
+    const next = stops.find((stop) => stop > n) ?? text.length;
+    const timer = setTimeout(() => setTyped({ text, n: next }), pause);
     return () => clearTimeout(timer);
-  }, [n, text]);
+  }, [n, text, stops]);
   return { count: n, done: n >= text.length, finish: () => setTyped({ text, n: text.length }) };
 }
 
@@ -192,11 +199,19 @@ function useNative(box: RefObject<HTMLDivElement | null>, from: RefObject<HTMLDi
     const ctx = c?.getContext('2d');
     if (!b || !c || !root || !ctx) return;
     const at = b.getBoundingClientRect();
+    // Measured rects carry the box's transform in them — it opens by scaling
+    // up from a tenth of its height — so take that scale back out. Drawn from
+    // the scaled rects, the words went into a canvas a tenth as tall and
+    // showed as a dark smear for the frames the box took to open.
+    const [wide, tall] = [b.offsetWidth, b.offsetHeight];
+    if (!wide || !tall) return;
+    const [scaleX, scaleY] = [at.width / wide, at.height / tall];
+    if (!scaleX || !scaleY) return;
     const style = getComputedStyle(root);
     const size = parseFloat(style.fontSize);
     /** How big one of the console's pixels is here. */
     const px = (parseFloat(style.lineHeight) || size * 1.28) / NATIVE_LINE;
-    const [w, h] = [Math.ceil(at.width / px), Math.ceil(at.height / px)];
+    const [w, h] = [Math.ceil(wide / px), Math.ceil(tall / px)];
     if (c.width !== w || c.height !== h) [c.width, c.height] = [w, h];
     c.style.width = `${w * px}px`;
     c.style.height = `${h * px}px`;
@@ -210,20 +225,25 @@ function useNative(box: RefObject<HTMLDivElement | null>, from: RefObject<HTMLDi
       if (!host || host.closest('.invisible')) continue;
       const ink = getComputedStyle(host).caretColor;
       const text = node.textContent ?? '';
-      for (let i = 0; i < text.length; i++) {
-        if (text[i] === ' ') continue;
-        range.setStart(node, i);
-        range.setEnd(node, i + 1);
+      // A character at a time as it's seen, so an emoji (two UTF-16 units, or
+      // a sequence of several) is drawn whole, not as halves of a pair.
+      let end = 0;
+      for (const character of graphemes(text)) {
+        const start = end;
+        end += character.length;
+        if (character === ' ') continue;
+        range.setStart(node, start);
+        range.setEnd(node, end);
         const r = range.getClientRects()[0];
         if (!r) continue;
-        const x = (r.left - at.left) / px;
-        const y = ((r.top + r.bottom) / 2 - at.top) / px;
+        const x = (r.left - at.left) / scaleX / px;
+        const y = ((r.top + r.bottom) / 2 - at.top) / scaleY / px;
         ctx.globalAlpha = 0.9;
         ctx.fillStyle = '#000';
-        ctx.fillText(text[i], x + 1, y + 1);
+        ctx.fillText(character, x + 1, y + 1);
         ctx.globalAlpha = 1;
         ctx.fillStyle = ink;
-        ctx.fillText(text[i], x, y);
+        ctx.fillText(character, x, y);
       }
     }
   }, [box, from, canvas]);
