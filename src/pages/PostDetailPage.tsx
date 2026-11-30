@@ -259,6 +259,8 @@ import { useMuteFilter } from "@/hooks/useMuteFilter";
 import { useProfileUrl } from "@/hooks/useProfileUrl";
 import { REPLIES_LIMIT, useReplies } from "@/hooks/useReplies";
 import { useReplyFlood } from "@/hooks/useReplyFlood";
+import { useTrustNetwork } from "@/hooks/useTrustNetwork";
+import { untrustedLinkIds } from "@/lib/untrustedLinks";
 import { useZapReplies } from "@/hooks/useZapReplies";
 import { useShareOrigin } from "@/hooks/useShareOrigin";
 import { toast } from "@/hooks/useToast";
@@ -277,6 +279,7 @@ import { parseAddr } from "@/lib/parseAddr";
 import { COMMENT_KINDS, getParentEventId, getParentEventHints, isReplyEvent, type ParentEventHints } from "@/lib/nostrEvents";
 import { shareOrCopy } from "@/lib/share";
 import { parseProfileImeta } from "@/lib/profileImeta";
+import { parseMetadataContent } from "@/lib/metadataSchema";
 import { cn } from "@/lib/utils";
 import { prefersReducedMotion } from "@/lib/motion";
 import { impactLight } from "@/lib/haptics";
@@ -1281,6 +1284,7 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
   const intl = useIntl();
   const { isMuted } = useMuteFilter();
   const { floodIds } = useReplyFlood();
+  const { isTrusted } = useTrustNetwork();
   const queryClient = useQueryClient();
   const shareOrigin = useShareOrigin();
   const location = useLocation();
@@ -1664,6 +1668,21 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
     [replies, floodIds],
   );
 
+  // Link replies from outside the reader's web of trust fold under a row of
+  // their own: reply spam is a link from a key nobody they know follows. A
+  // stranger's plain words still show, and so does a link reply that the
+  // post's author or someone trusted has answered. See `untrustedLinks.ts`.
+  const untrustedIds = useMemo(() => {
+    if (!replies || !isTrusted) return new Set<string>();
+    const ids = untrustedLinkIds(replies, {
+      isTrusted,
+      vouchers: new Set([event.pubkey]),
+      parentOf: (r) => (COMMENT_KINDS.has(r.kind) ? r.tags.find(([n]) => n === "e")?.[1] : getParentEventId(r)),
+    });
+    for (const id of floodedIds) ids.delete(id);
+    return ids;
+  }, [replies, isTrusted, event.pubkey, floodedIds]);
+
   // Build the text-reply roots (NIP-10 for kind 1, NIP-22 comments otherwise).
   const buildTextReplyRoots = useCallback((): ReplyNode[] => {
     if (!replies || replies.length === 0) return [];
@@ -1795,15 +1814,17 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
   // replies are cut out at any depth, with whatever hangs under them: spam
   // that answers each real reply in a thread, rather than the post, would
   // otherwise sit nested under every one of them.
-  const { visibleRoots, floodedRoots } = useMemo(() => {
-    if (floodedIds.size === 0) {
-      return { visibleRoots: replyTree, floodedRoots: [] as ReplyNode[] };
+  const { visibleRoots, floodedRoots, untrustedRoots } = useMemo(() => {
+    if (floodedIds.size === 0 && untrustedIds.size === 0) {
+      return { visibleRoots: replyTree, floodedRoots: [] as ReplyNode[], untrustedRoots: [] as ReplyNode[] };
     }
     const flooded: ReplyNode[] = [];
+    const untrusted: ReplyNode[] = [];
     const keep = (nodes: ReplyNode[]): ReplyNode[] => {
       const out: ReplyNode[] = [];
       for (const node of nodes) {
         if (floodedIds.has(node.event.id)) flooded.push(node);
+        else if (untrustedIds.has(node.event.id)) untrusted.push(prune(node));
         else out.push(prune(node));
       }
       return out;
@@ -1818,8 +1839,9 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
     };
     const visible = keep(replyTree);
     flooded.sort((a, b) => a.event.created_at - b.event.created_at);
-    return { visibleRoots: visible, floodedRoots: flooded };
-  }, [replyTree, floodedIds]);
+    untrusted.sort((a, b) => a.event.created_at - b.event.created_at);
+    return { visibleRoots: visible, floodedRoots: flooded, untrustedRoots: untrusted };
+  }, [replyTree, floodedIds, untrustedIds]);
 
   // Seed the NIP-85 stats cache with client-side reply counts for each comment
   // in the thread. NIP-85 may not have stats for kind 1111 events, so this
@@ -2577,8 +2599,7 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
 
       {/* Kind 0 — Profile: show the ProfileCard directly, no action header */}
       {isProfile && (() => {
-        let parsedMeta: Record<string, unknown> = {};
-        try { parsedMeta = JSON.parse(event.content); } catch { /* ignore */ }
+        const parsedMeta = parseMetadataContent(event.content);
         return (
           <article ref={focusedPostRef} className="px-4 pt-3 pb-0">
             <ProfileCard pubkey={event.pubkey} metadata={parsedMeta} imeta={parseProfileImeta(event.tags, parsedMeta)} gated />
@@ -3139,6 +3160,7 @@ function PostDetailContent({ event }: { event: NostrEvent }) {
         ) : replyTree.length > 0 ? (
           <>
             <ThreadedReplyList roots={visibleRoots} />
+            <CollapsedFloodReplies roots={untrustedRoots} reason="network" />
             <CollapsedFloodReplies roots={floodedRoots} />
           </>
         ) : !parentEventId ? (

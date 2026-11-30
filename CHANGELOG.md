@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.46.10] - 2026-11-30
+
+Zaps that ride along on reactions and reposts now show up as one proper card: who zapped whom, how much, what they said and the post they zapped. Ocarina songs play right from a quote, and sharing a song no longer cuts off mid-tune. Plus a sturdier app that keeps standing when a profile, relay, Mastodon post or another app's saved settings send something strange.
+
+### Added
+- Play ocarina songs straight from a quote, with the staff following along as it plays
+
+### Changed
+- A reacted-to or reposted zap shows as one card reading who zapped whom, with the amount, the comment and the zapped post inside it
+
+### Fixed
+- Sharing an ocarina song no longer restarts the song and cuts off the prompt to tell everyone about it
+- Turning off highlight and quiz notifications is remembered
+- Signing in no longer resets all your synced settings when another app saved one setting Ditto can't read
+- A profile, app or relay with oddly shaped details no longer crashes the page, or on desktop the whole app
+- Mastodon post previews, letter preferences, article drafts and mute lists saved by other apps no longer crash what shows them
+
 ## [2.46.9] - 2026-11-29
 
 Play any post as an ocarina song: Ditto composes a tune from its words, names it, and lets you share it with credit to the author. The post menu is regrouped with round quick actions up top and the techy tools tucked away, and the profile and account menus match it. Plus strikethrough text, a notification dot that ignores spam and muted stuff, exact bitcoin and monero payment amounts, and wallets that get checked before they're saved.

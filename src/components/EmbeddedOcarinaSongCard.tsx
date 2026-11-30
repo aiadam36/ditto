@@ -4,8 +4,9 @@ import type { NostrEvent } from '@nostrify/nostrify';
 
 import { EmbeddedCardShell } from '@/components/EmbeddedCardShell';
 import { OcarinaStaff } from '@/components/OcarinaStaff';
-import { SongMadeOf } from '@/components/OcarinaSongContent';
-import { parseSong } from '@/lib/ocarinaSong';
+import { SongMadeOf, SongPlayButton } from '@/components/OcarinaSongContent';
+import { useOcarinaPlayback } from '@/hooks/useOcarinaPlayback';
+import { parseSong, type SongPost } from '@/lib/ocarinaSong';
 import { tryNeventEncode } from '@/lib/safeNip19';
 
 interface EmbeddedOcarinaSongCardProps {
@@ -14,7 +15,7 @@ interface EmbeddedOcarinaSongCardProps {
   disableHoverCards?: boolean;
 }
 
-/** A quoted ocarina song (kind 1853): its name, what it was made of, and its staff. */
+/** A quoted ocarina song (kind 1853): a play button, its name, what it was made of, and its staff. */
 export function EmbeddedOcarinaSongCard({ event, className, disableHoverCards }: EmbeddedOcarinaSongCardProps) {
   const song = useMemo(() => parseSong(event), [event]);
   const nevent = tryNeventEncode({ id: event.id, author: event.pubkey, kind: event.kind }) ?? '';
@@ -28,16 +29,32 @@ export function EmbeddedOcarinaSongCard({ event, className, disableHoverCards }:
       disableHoverCards={disableHoverCards}
     >
       {song ? (
-        <div className="pt-1">
-          {song.title && <p className="truncate text-sm font-semibold leading-snug">{song.title}</p>}
-          {song.link && <SongMadeOf link={song.link} className="truncate text-xs text-muted-foreground" />}
-          <OcarinaStaff notes={song.notes} className="mt-2 h-20" />
-        </div>
+        <EmbeddedSongBody song={song} />
       ) : (
         <p className="pt-1 text-sm text-muted-foreground">
           <FormattedMessage id="ocarinaSong.unreadable" defaultMessage="An ocarina song that can't be read" />
         </p>
       )}
     </EmbeddedCardShell>
+  );
+}
+
+function EmbeddedSongBody({ song }: { song: SongPost }) {
+  const playback = useOcarinaPlayback();
+  const { playing, heard } = playback;
+
+  return (
+    <div className="pt-1">
+      <div className="flex items-center gap-3">
+        <SongPlayButton song={song} playback={playback} size="sm" />
+        {(song.title || song.link) && (
+          <div className="min-w-0 flex-1">
+            {song.title && <p className="truncate text-sm font-semibold leading-snug">{song.title}</p>}
+            {song.link && <SongMadeOf link={song.link} className="truncate text-xs text-muted-foreground" />}
+          </div>
+        )}
+      </div>
+      <OcarinaStaff notes={song.notes} current={playing ? heard - 1 : null} className="mt-2 h-20" />
+    </div>
   );
 }
