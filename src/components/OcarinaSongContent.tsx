@@ -21,26 +21,13 @@ export function OcarinaSongContent({ event, className }: { event: NostrEvent; cl
 }
 
 function OcarinaSongBody({ song, className }: { song: SongPost; className?: string }) {
-  const intl = useIntl();
-  const { play, stop, playing, heard } = useOcarinaPlayback();
+  const playback = useOcarinaPlayback();
+  const { playing, heard } = playback;
 
   return (
     <div className={cn('mt-2 object-card p-3', className)}>
       <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            if (playing) stop();
-            else play(song);
-          }}
-          aria-label={playing
-            ? intl.formatMessage({ id: 'ocarinaSong.stop', defaultMessage: 'Stop' })
-            : intl.formatMessage({ id: 'ocarinaSong.play', defaultMessage: 'Play' })}
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-safe:active:scale-95"
-        >
-          {playing ? <Square className="size-4 fill-current" /> : <Play className="ml-0.5 size-5 fill-current" />}
-        </button>
+        <SongPlayButton song={song} playback={playback} />
         <div className="min-w-0 flex-1">
           {song.title && <p className="truncate font-semibold leading-snug">{song.title}</p>}
           {song.link && <SongMadeOf link={song.link} className="truncate text-sm text-muted-foreground" />}
@@ -48,6 +35,44 @@ function OcarinaSongBody({ song, className }: { song: SongPost; className?: stri
       </div>
       <OcarinaStaff notes={song.notes} current={playing ? heard - 1 : null} className="mt-3 h-28" />
     </div>
+  );
+}
+
+/**
+ * Plays or stops a song. Clicks and Enter/Space stay on the button, so it
+ * works inside a clickable card (such as a quote) without opening it.
+ */
+export function SongPlayButton({ song, playback, size = 'md' }: {
+  song: SongPost;
+  playback: ReturnType<typeof useOcarinaPlayback>;
+  size?: 'sm' | 'md';
+}) {
+  const intl = useIntl();
+  const { play, stop, playing } = playback;
+
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        if (playing) stop();
+        else play(song);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
+      }}
+      aria-label={playing
+        ? intl.formatMessage({ id: 'ocarinaSong.stop', defaultMessage: 'Stop' })
+        : intl.formatMessage({ id: 'ocarinaSong.play', defaultMessage: 'Play' })}
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 motion-safe:active:scale-95',
+        size === 'sm' ? 'size-9' : 'size-11',
+      )}
+    >
+      {playing
+        ? <Square className={cn('fill-current', size === 'sm' ? 'size-3.5' : 'size-4')} />
+        : <Play className={cn('ml-0.5 fill-current', size === 'sm' ? 'size-4' : 'size-5')} />}
+    </button>
   );
 }
 
